@@ -1,11 +1,95 @@
+from contextlib import closing
+import csv
+from datetime import datetime, timezone
+import hashlib
+import hmac
+import io
+import os
 from pathlib import Path
+import sqlite3
 
 import streamlit as st
 
 
 COURSE = Path(__file__).with_name("course.html")
+REVIEW_DB = Path(os.environ.get("PDI_REVIEW_DB", str(COURSE.with_name("review_feedback.sqlite3"))))
+EXPORT_KEY_HASH = "35ed6bf98aeec0066d0a30fbe354339e8ee89e2531cc5b7d4a21515d808b88ac"
+REVIEW_FIELDS = ("Reference", "Reviewer", "Section or timestamp", "Category", "Comment", "Submitted (UTC)")
+
+
+def connect_reviews():
+    connection = sqlite3.connect(REVIEW_DB, timeout=10)
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS reviews (
+            id INTEGER PRIMARY KEY,
+            reviewer TEXT NOT NULL,
+            section TEXT NOT NULL,
+            category TEXT NOT NULL,
+            comment TEXT NOT NULL,
+            submitted TEXT NOT NULL
+        )"""
+    )
+    return connection
+
+
+def feedback_csv(rows):
+    def safe_cell(value):
+        value = str(value)
+        if value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n")):
+            return "'" + value
+        return value
+
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(REVIEW_FIELDS)
+    writer.writerows([safe_cell(value) for value in row] for row in rows)
+    return output.getvalue().encode("utf-8-sig")
+
+
+def review_feedback():
+    with st.expander("Reviewer feedback"):
+        st.write("Use this before the course is finalised. Include the slide, section or video timestamp and what you think should change.")
+        st.caption("This course link is public. Keep comments about the training and leave out personal or confidential information.")
+        with st.form("course_review", clear_on_submit=False):
+            reviewer = st.text_input("Name (optional)", max_chars=100)
+            section = st.text_input("Slide, section or timestamp", max_chars=150, placeholder="For example, 1:02 or Fire Warden slide 2")
+            category = st.selectbox("Feedback category", ["General", "Content or procedure", "Narration or subtitles", "Layout or accessibility", "Quiz or navigation"])
+            comment = st.text_area("Comment and suggested change", max_chars=3000)
+            submitted = st.form_submit_button("Submit feedback")
+        if submitted:
+            if not section.strip() or not comment.strip():
+                st.error("Enter a slide, section or timestamp and a comment.")
+            else:
+                values = (reviewer.strip(), section.strip(), category, comment.strip(), datetime.now(timezone.utc).isoformat(timespec="seconds"))
+                try:
+                    with closing(connect_reviews()) as db, db:
+                        cursor = db.execute(
+                            "INSERT INTO reviews (reviewer, section, category, comment, submitted) VALUES (?, ?, ?, ?, ?)",
+                            values,
+                        )
+                    st.session_state["review_receipt"] = (cursor.lastrowid, *values)
+                except (sqlite3.Error, OSError):
+                    st.error("Feedback could not be saved. Your text is still in the form. Please try again.")
+        if "review_receipt" in st.session_state:
+            receipt = st.session_state["review_receipt"]
+            st.success(f"Feedback saved. Reference {receipt[0]}.")
+            st.download_button("Download a copy of your feedback", feedback_csv([receipt]), "pdi-review-receipt.csv", "text/csv", on_click="ignore")
+
+        st.divider()
+        st.caption("Course owner export")
+        access_key = st.text_input("Export access code", type="password")
+        if access_key and hmac.compare_digest(hashlib.sha256(access_key.encode()).hexdigest(), EXPORT_KEY_HASH):
+            try:
+                with closing(connect_reviews()) as db:
+                    rows = db.execute("SELECT id, reviewer, section, category, comment, submitted FROM reviews ORDER BY id").fetchall()
+                st.download_button("Download all reviewer feedback", feedback_csv(rows), "pdi-course-review.csv", "text/csv", on_click="ignore")
+            except (sqlite3.Error, OSError):
+                st.error("Feedback export is temporarily unavailable.")
+
 
 st.set_page_config(page_title="PDi Fire Safety Training Awareness", layout="wide")
+
+review_feedback()
 
 if COURSE.is_file():
     st.iframe(COURSE, tab_index=0, alt="PDi House fire safety course")
