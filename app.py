@@ -92,6 +92,11 @@ st.set_page_config(page_title="PDi Fire Safety Training Awareness", layout="wide
 review_feedback()
 
 if COURSE.is_file():
+    st.info(
+        "**Help keep the Paxton muster list accurate.** "
+        "Sign in every time you enter PDi House and sign out every time you leave. "
+        "If the fire alarm sounds, leave immediately and report to the muster point."
+    )
     st.iframe(COURSE, tab_index=0, alt="PDi House fire safety course")
 else:
     st.error("The training file is missing. Place course.html next to app.py.")
