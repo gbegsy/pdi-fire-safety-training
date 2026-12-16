@@ -95,6 +95,8 @@ if COURSE.is_file():
     st.info(
         "**Help keep the Paxton muster list accurate.** "
         "Sign in every time you enter PDi House and sign out every time you leave. "
+        "The black Paxton fob reader is shown beside the green emergency door-release button "
+        "on the evacuation slide, about 56 seconds into the video. "
         "If the fire alarm sounds, leave immediately and report to the muster point."
     )
     st.iframe(COURSE, tab_index=0, alt="PDi House fire safety course")
