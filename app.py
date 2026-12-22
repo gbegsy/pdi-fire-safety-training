@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from tempfile import TemporaryDirectory
 
 import streamlit as st
 
@@ -89,6 +90,22 @@ def review_feedback():
                 st.error("Feedback export is temporarily unavailable.")
 
 
+def warden_course_html():
+    html = COURSE.read_text(encoding="utf-8")
+    # Apply the review corrections to the embedded course at render time.
+    replacements = (
+        ("https://pdi.egnyte.com/app/index.do#storage/dashboard/", "https://pdiltdcom.sharepoint.com/_layouts/15/search.aspx?q=PDi-HS-PRO-004"),
+        (">PDi Egnyte</a> · Search for PDi-HS-PRO-004.", ">Find the Fire Evacuation Plan on PDi SharePoint</a> (PDi-HS-PRO-004)."),
+        ("[13.52, 22.96, \"You can find the fire evacuation plan in PDi Egnyte. Search for PDi-HS-PRO-004.\"], ", ""),
+        ("  const now=player.currentTime;", "  if(wardenSlide===0 && player.currentTime>=13.1 && player.currentTime<23.2){\n   player.currentTime=23.2;\n  }\n  const now=player.currentTime;"),
+        ("a list of people recorded as being in the building when the alarm went off.", "a list of staff and contractors recorded as being in the building when the alarm went off."),
+        ("Account for workers and signed-in visitors. Check discrepancies with the other wardens.", "Use Paxton for staff and contractors. Use the Sign In App visitor register to account for visitors who signed in on the reception tablet. Check discrepancies with the other wardens."),
+    )
+    for previous, revised in replacements:
+        html = html.replace(previous, revised, 1)
+    return html
+
+
 st.set_page_config(page_title="PDi Fire Safety Training Awareness", layout="wide")
 
 review_feedback()
@@ -96,16 +113,16 @@ review_feedback()
 if COURSE.is_file():
     st.info(
         "**Help keep the Paxton muster list accurate.** "
-        "Sign in every time you enter PDi House and sign out every time you leave. "
+        "Staff and contractors should sign in and out using Paxton. "
         "The black Paxton fob reader is shown beside the green emergency door-release button "
         "on the evacuation slide, about 56 seconds into the video. "
         "If the fire alarm sounds, leave immediately and report to the muster point."
     )
     with st.expander("Visiting PDi House", expanded=True):
         st.markdown(
-            "1. **Sign in** on the reception tablet when you arrive and complete the visitor induction.\n"
+            "1. **Sign in** using Sign In App on the reception tablet when you arrive and complete the visitor induction.\n"
             "2. **Wear your visitor badge** visibly throughout your visit.\n"
-            "3. **Sign out** on the reception tablet when you leave."
+            "3. **Sign out** using Sign In App on the reception tablet when you leave."
         )
         st.write(
             "If reception is unstaffed, your host must make sure you complete the visitor "
@@ -116,6 +133,9 @@ if COURSE.is_file():
         tablet.image(b64decode(photos["tablet"]), caption="Reception sign-in and sign-out tablet", width=320)
         badge.image(b64decode(photos["badge"]), caption="PDi visitor badge", width=320)
 
-    st.iframe(COURSE, tab_index=0, alt="PDi House fire safety course")
+    with TemporaryDirectory(prefix="pdi-course-") as directory:
+        updated_course = Path(directory) / COURSE.name
+        updated_course.write_text(warden_course_html(), encoding="utf-8")
+        st.iframe(updated_course, tab_index=0, alt="PDi House fire safety course")
 else:
     st.error("The training file is missing. Place course.html next to app.py.")
