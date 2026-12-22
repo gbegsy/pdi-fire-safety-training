@@ -1,9 +1,11 @@
+from base64 import b64decode
 from contextlib import closing
 import csv
 from datetime import datetime, timezone
 import hashlib
 import hmac
 import io
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -99,6 +101,21 @@ if COURSE.is_file():
         "on the evacuation slide, about 56 seconds into the video. "
         "If the fire alarm sounds, leave immediately and report to the muster point."
     )
+    with st.expander("Visiting PDi House", expanded=True):
+        st.markdown(
+            "1. **Sign in** on the reception tablet when you arrive and complete the visitor induction.\n"
+            "2. **Wear your visitor badge** visibly throughout your visit.\n"
+            "3. **Sign out** on the reception tablet when you leave."
+        )
+        st.write(
+            "If reception is unstaffed, your host must make sure you complete the visitor "
+            "induction and escort you at all times."
+        )
+        photos = json.loads(COURSE.with_name("visitor_photos.json").read_text(encoding="utf-8"))
+        tablet, badge = st.columns(2)
+        tablet.image(b64decode(photos["tablet"]), caption="Reception sign-in and sign-out tablet", width=320)
+        badge.image(b64decode(photos["badge"]), caption="PDi visitor badge", width=320)
+
     st.iframe(COURSE, tab_index=0, alt="PDi House fire safety course")
 else:
     st.error("The training file is missing. Place course.html next to app.py.")
