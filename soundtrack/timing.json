@@ -1,0 +1,259 @@
+{
+  "voice_model": "gemini-3.8-flash-tts",
+  "voice_preset": "Sulafat",
+  "sample_rate_hz": 24000,
+  "time_unit": "seconds",
+  "cue_format": [
+    "start",
+    "end",
+    "text"
+  ],
+  "measurement": "Transcript-aligned waveform boundaries at -49 dBFS on the exported WAVs, reported to the nearest millisecond. Cue starts were placed near target times by adjusting silence only; overlapping targets were shifted later to preserve speech and avoid clipping sentence ends. End times mark the measured speech rather than padded silence.",
+  "tracks": {
+    "warden-0.wav": {
+      "duration_seconds": 76.660917,
+      "cues": [
+        [
+          0.06,
+          2.511,
+          "This section is for Fire Wardens."
+        ],
+        [
+          3.22,
+          9.752,
+          "Before an evacuation, know the escape routes, muster point and agreed assistance arrangements."
+        ],
+        [
+          9.892,
+          12.64,
+          "Find the Fire Wallet and confirm who is leading."
+        ],
+        [
+          13.52,
+          23.041,
+          "Find the Fire Evacuation Plan on PDi SharePoint. Search for PDi-HS-PRO-004."
+        ],
+        [
+          23.9,
+          28.026,
+          "For practical familiarisation, walk both escape routes where available."
+        ],
+        [
+          29.14,
+          35.137,
+          "Locate the call points, emergency door releases, muster point and Fire Wallet at reception."
+        ],
+        [
+          36.36,
+          42.876,
+          "Practise the evacuation assistance arrangements for your role, including any personal emergency evacuation plans."
+        ],
+        [
+          43.14,
+          46.766,
+          "Cover the fire alarm panel if it forms part of your assigned duties."
+        ],
+        [
+          48.34,
+          55.006,
+          "Practise the roll call, reporting missing people and unchecked areas, and handing over to the emergency services."
+        ],
+        [
+          55.48,
+          58.301,
+          "Attend the hands-on fire extinguisher training course."
+        ],
+        [
+          59.68,
+          62.423,
+          "Record practical training and drill participation."
+        ],
+        [
+          63.38,
+          66.848,
+          "Schedule a drill at least annually and debrief afterwards."
+        ],
+        [
+          67.88,
+          76.411,
+          "The Facilities team records fire alarm tests, fire drills and all alarm activations, including actual fire alarms and spurious alarms."
+        ]
+      ]
+    },
+    "warden-1.wav": {
+      "duration_seconds": 21.778208,
+      "cues": [
+        [
+          0.06,
+          4.736,
+          "Wear your high-visibility vest and take your phone if immediately to hand."
+        ],
+        [
+          4.876,
+          11.371,
+          "As you leave, check only accessible areas of your current floor, where safe and without delaying escape."
+        ],
+        [
+          11.534,
+          13.671,
+          "Tell the Lead Warden what you could not check."
+        ],
+        [
+          14.727,
+          17.149,
+          "Assist according to the agreed arrangements."
+        ],
+        [
+          17.289,
+          21.528,
+          "Collect the Fire Wallet only if it is immediately accessible on your way out."
+        ]
+      ]
+    },
+    "warden-2.wav": {
+      "duration_seconds": 13.675042,
+      "cues": [
+        [
+          0.011,
+          6.304,
+          "Direct staff and visitors to the pavement between PDi House and North East College."
+        ],
+        [
+          6.444,
+          12.498,
+          "Tell the Lead Warden who is missing, where they were last seen and which areas were unchecked."
+        ],
+        [
+          12.638,
+          13.425,
+          "Stay out."
+        ]
+      ]
+    },
+    "warden-3.wav": {
+      "duration_seconds": 30.876083,
+      "cues": [
+        [
+          0.06,
+          9.308,
+          "When the alarm sounds, Paxton emails nominated personnel, including Fire Wardens, a list of staff and contractors recorded as being in the building."
+        ],
+        [
+          9.62,
+          12.106,
+          "Use Paxton for staff and contractors."
+        ],
+        [
+          13.4,
+          17.928,
+          "Check the Sign In App visitor register for visitors who signed in at reception."
+        ],
+        [
+          18.2,
+          20.472,
+          "Check names against the roll call list."
+        ],
+        [
+          21.4,
+          23.688,
+          "Report anyone still unaccounted for."
+        ],
+        [
+          24.6,
+          30.626,
+          "If the email is unavailable, follow the fallback process in the PDi Fire Evacuation Plan."
+        ]
+      ]
+    },
+    "warden-4.wav": {
+      "duration_seconds": 54.668167,
+      "cues": [
+        [
+          0.06,
+          4.043,
+          "Who takes the lead? Any Fire Warden present can lead."
+        ],
+        [
+          4.46,
+          7.374,
+          "If you are the only Fire Warden present, take the lead."
+        ],
+        [
+          8.22,
+          10.887,
+          "If two or more are present, agree who will lead."
+        ],
+        [
+          11.96,
+          14.596,
+          "If you are the Lead Warden, follow these steps."
+        ],
+        [
+          15.56,
+          20.58,
+          "If anyone discovers or suspects a fire, confirm 999 has been called."
+        ],
+        [
+          21.58,
+          28.895,
+          "For an alarm with no reported signs of fire, follow the PDi evacuation procedure and keep people at the muster point."
+        ],
+        [
+          29.24,
+          36.949,
+          "If there is a suspected or confirmed fire and you cannot confirm 999 has been called, call immediately from a place of safety."
+        ],
+        [
+          38.26,
+          44.553,
+          "Report missing people and unchecked areas to the Fire and Rescue Service and hand over the Fire Wallet if available."
+        ],
+        [
+          46.2,
+          50.761,
+          "Give the all-clear only after the Fire and Rescue Service confirms it is safe."
+        ],
+        [
+          51.12,
+          54.418,
+          "In a drill, give the all-clear before anyone re-enters."
+        ]
+      ]
+    },
+    "warden-6.wav": {
+      "duration_seconds": 8.889208,
+      "cues": [
+        [
+          0.013,
+          3.495,
+          "Complete the three-question Fire Warden knowledge check."
+        ],
+        [
+          3.635,
+          8.639,
+          "Choose one answer for each question, then select Check warden answers."
+        ]
+      ]
+    },
+    "security-fob.wav": {
+      "duration_seconds": 16.872458,
+      "cues": [
+        [
+          0.06,
+          6.887,
+          "Staff and contractors, use your security fob on the reader every time you enter or leave PDi House."
+        ],
+        [
+          7.8,
+          10.591,
+          "This helps Fire Wardens keep the muster list accurate."
+        ],
+        [
+          12.1,
+          16.622,
+          "The photo shows the black fob reader beside the green emergency door release button."
+        ]
+      ]
+    }
+  }
+}

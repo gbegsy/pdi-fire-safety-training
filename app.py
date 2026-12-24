@@ -1,4 +1,4 @@
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from contextlib import closing
 import csv
 from datetime import datetime, timezone
@@ -91,39 +91,40 @@ def review_feedback():
                 st.error("Feedback export is temporarily unavailable.")
 
 
-def update_warden_narration(html):
-    audio_pattern = r"(?m)^( +player\.src=)(\[.*?\])(\[wardenSlide\];)$"
-    cue_pattern = r"(?m)^( +const transcript=)(\[.*?\])(\[wardenSlide\];)$"
-    audio = re.search(audio_pattern, html)
-    captions = re.search(cue_pattern, html)
-    if audio is None or captions is None:
-        raise ValueError("The Fire Warden audio or subtitle data could not be found.")
+SOUNDTRACK = COURSE.with_name("soundtrack")
 
-    tracks = json.loads(audio[2])
-    cues = json.loads(captions[2])
-    for index, name in ((0, "ready"), (3, "roll")):
-        encoded = COURSE.with_name(f"warden-{name}-narration.b64").read_text(encoding="ascii").strip()
-        tracks[index] = f"data:audio/mpeg;base64,{encoded}"
 
-    def shift(rows, seconds):
-        return [[round(start + seconds, 3), round(end + seconds, 3), text]
-                for start, end, text in rows]
+def media_uri(filename, media_type):
+    encoded = b64encode((SOUNDTRACK / filename).read_bytes()).decode("ascii")
+    return f"data:{media_type};base64,{encoded}"
 
-    # Slide 1 replaces 13.10–23.20 with the 10.64-second Sulafat take.
-    cues[0] = cues[0][:3] + [
-        [13.1, 17.42, "Find the Fire Evacuation Plan on PDi SharePoint."],
-        [18.18, 23.43, "Search for PDi-HS-PRO-004."],
-    ] + shift(cues[0][4:], .54)
 
-    # Slide 4 inserts the 8.36-second Sulafat take after the Paxton email explanation.
-    cues[3][0][1] = 9.55
-    cues[3] = cues[3][:1] + [
-        [10.0, 12.86, "Use Paxton for staff and contractors."],
-        [13.2, 17.62, "Check the Sign In App visitor register for visitors who signed in at reception."],
-    ] + shift(cues[3][1:], 8.36)
+def update_course_soundtrack(html):
+    timing = json.loads((SOUNDTRACK / "timing.json").read_text(encoding="utf-8"))["tracks"]
+    indices = (0, 1, 2, 3, 4, 6)
+    tracks = [None] * 7
+    cues = [[] for _ in tracks]
+    for index in indices:
+        tracks[index] = media_uri(f"warden-{index}.mp3", "audio/mpeg")
+        cues[index] = timing[f"warden-{index}.wav"]["cues"]
 
-    html = re.sub(audio_pattern, lambda m: m[1] + json.dumps(tracks) + m[3], html, count=1)
-    return re.sub(cue_pattern, lambda m: m[1] + json.dumps(cues) + m[3], html, count=1)
+    audio_pattern = r"(?m)^( +player\.src=)\[.*?\](\[wardenSlide\];)$"
+    cue_pattern = r"(?m)^( +const transcript=)\[.*?\](\[wardenSlide\];)$"
+    html, audio_count = re.subn(audio_pattern, lambda m: m[1] + json.dumps(tracks) + m[2], html, count=1)
+    html, cue_count = re.subn(cue_pattern, lambda m: m[1] + json.dumps(cues) + m[2], html, count=1)
+    if (audio_count, cue_count) != (1, 1):
+        raise ValueError("The Fire Warden audio or subtitle data could not be replaced.")
+
+    video_names = iter(("awareness.mp4", "demo.mp4"))
+    html, video_count = re.subn(
+        r"data:video/mp4;base64,[A-Za-z0-9+/=]+",
+        lambda _: media_uri(next(video_names), "video/mp4"),
+        html,
+        count=2,
+    )
+    if video_count != 2:
+        raise ValueError("The awareness film and extinguisher demo could not be replaced.")
+    return html
 
 
 def warden_course_html():
@@ -154,9 +155,9 @@ def warden_course_html():
     # Pause after prevention, before the fire alarm instructions begin.
     html = html.replace("Array.from(track.activeCues || [], cue => cue.getCueAsHTML().textContent).join('\\n')",
                         "Array.from(track.activeCues || []).at(-1)?.getCueAsHTML().textContent || ''", 1)
-    html = update_warden_narration(html)
-    paxton_audio = COURSE.with_name("security-fob-narration.b64").read_text(encoding="ascii").strip()
-    paxton_slide = "<section id=\"paxton-checkpoint\" class=\"warden-duty\" hidden aria-labelledby=\"paxton-title\">\n  <h2 id=\"paxton-title\" tabindex=\"-1\">Staff and contractors: use your security fob</h2>\n  <div class=\"paxton-layout\">\n    <ul>\n      <li>Use your security fob on the reader every time you enter or leave PDi House.</li>\n      <li>This helps Fire Wardens keep the muster list accurate.</li>\n      <li>The photo shows the black fob reader beside the green emergency door-release button.</li>\n    </ul>\n    <figure><img src=\"data:image/jpeg;base64,/9j//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgGBgcGBwgICAgICAkJCQoKCgkJCQkKCgoKCgoMDAwKCgoKCgoKDAwMDA0ODQ0NDA0ODg8PDxISEREVFRUZGR//xACVAAADAQADAQEAAAAAAAAAAAAAAQIDBwUGBAgBAQEBAQEAAAAAAAAAAAAAAAABAgMEEAACAQIEAQkECAUDBQEAAAAAAQIDEQUSIQQxYTOyQXNRBxMGsZGBIsGz0XEjFDI0Y/ChguGDJEKTYlJydFURAQEAAgIABgAHAQAAAAAAAAABAhEDMVFB8BIEE7GhkYFhMiEU/8AAEQgAsACyAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8A9vuOfrdtU6bIRe45+t21TpsgysPlGhIZFMAGZtTYABg2YAOxF2ACwwbFhgAXcAxDuE2Ygv1DBsAIApgK4XBprYLEjO66fJuOfrdtU6bMjXcc/W7ap02ZmHOKQxIozQwAfAyCw7AhgJDAAAOoYP4ACGTYYBcL/AV7BcB6d4Nk3sFwGmO5Nx3DUqrgTcaYalXcLkgdtm4x3HP1u2qdNmZpuOfrdtU6bMzLnFJ2K4kFIzkqkMQzKGO/KSK4FAIAKuK4BdgAXEIB/FiuIAGFxXABjEhgMBDLO1irhcQGxnuOfrdtU6bM0abjn63bVOmyEEhMdwYr2M0aRZoo6HyzrKlCU5XywTk7au0Vd2R4NeNGD8Pye5td8bJ26nomT20ciyXIS2eGp+MPp2olmjuId91e3uid7gvq7CvUFRx2bm/lcldaO1syvyXFlnY7xajsSnc0irsgVgsa5WQ0RE2JZpYhhUMLjZN7FFAhXACgEMBgAGse1MBAbRO45+t21TpshFV3+PW7ar9ZIhMzSBkPUsi9jI6/E6zpbapa95RlHTlTR+Y6iyyku5te5n6ZxLWk9D82b6OTd7mPdXqr3TZrHofOcqeEcvxmv/o6NNnFZyX4S1Lb1R/7qy99FP6Bl0OaEzp/U3qZemtrRrfl1uJ1qrhGLnkStG7fBv2HZVq0aMHJ9Rxj683tTEKm11tGEqll8I9WljFc+bK4YW49uzfixW//ADaa/wBWQ4+Krf6sOXwqM45cGjtNphm0q4Xu93Wqyp16bSowbtCT0u9FKTVrpPRZtCaeH7/keo95Q8UNpLnNpUjyxlf2o7Ch4gYLW/XOdL/2V/sOPN/gVDY4DscSjVreduHBSpyy5FmzO60zcEdFBtq4a/6efHvX6OcafqfBq+kN5TbfBPMte7hxOw8xdWv3HCXpulKvjOzpRdnOo1dpOycWm7O/BPuOZoUY7eHlwd4wbS7+JXp+Ny3kxty73r8o+lSKTT7jBPU0TDu2QzNMsBgIEXHsMAYjoia/PVu2q/WSIRW4f41ftqv1kiEzNU2ZlszZgfDiHMy+5M/OONwyYpvo925q9Vv+bP0RjHnvZVvy7UauX5G1dXT7ro/PnqNTji+8z6TdRSlbhmlCMnb4s3gOqORPCmeXEYrvqT/rt5fYcdnvPC6plxWC/ie2jULl0OYcWrZKMlpql18pxh6q3GV7eyvfzOta8PbY5DxmV0/h9Bxp6s/Xs/vl7Uc3Ln/pf2/Eng288qE8i+dJ6pq11fjqfDWwvfQU7QvFpXUXxSafDk4nJ1qkcPToUqdatGjF06dSWSEpZVpKWtvvOgqb/EKGG77dbvBkq22rJU6NOpnjVpydnNSScrU+/LrxQTHhw15vJ58Rr0qdGpCp5dNfKslurkSZHkSgvmhNcrT+w9lVxfDNttsPr7vY7ij+di5NKlOSpWTvmaV3w0Vr2dz68S22yWHvc0IpqpBShJ3/AEtJrSSTXxQM/j4Wb/3cef8ARkIrF5TaT8va1JQf/jOUoxuvg3ocq0HeLT1f2HF3oiPnYlVfdThol31Hx9xydHSQZ4JqWfy0XE0izMuIeiNUyzNFJgadQIkL6lx7VTAhsLnRE1+frdtV+skSG55+uv41X6xkxM5VVEPVlisjCPg3sL0ai70zgT1rtKtPG91UVKpknklnyPK/w4p/Nw4q33n6FrQUouPerHQ7nBqks3zJp9TXEuN0Pz1udvGh5WWtTrZ6UKj8u/4cpcaU7pfNHrtdcp63w3llxWHaw/rCojkDcelqVf5am1oVNLO9ON3qdpgnpXY4RnrUqFOFapa7irWST0XwNXLcGmLy0+C9iOOPWOaC2Uu0fuaOR8WjeP8APceOxzCZYpRowjNQlR8y11+rzMvKrWy8vEw5803jZ67fFs/EV04wp1dimoxSzQqtPRcsXc7Sh4gYXUaU4VKTf930I8HuvT+JbVyfkOpFf8qbUvYdXOnUpP54Si+6SsXTEyyxc1bf1LhG5UP9zTTTuvMVrOz1TfDTQxx3f7Wrh0/KrUp6aKM4/QcS0HG8VKWSPXK17L7lxPvquhSgnTqSqNuz6lbv6nr3ampx7m/BPuy1q6et8P03iFV62yxXxy1GcnLijjbw5i57jcS0spK//S/yclJEsa4Y0twGhDMuxqViszZKRViyCkykRcaepZ2qmAmBtE7n9xX7ar02Zpl7l/7iv21TpszMZdjRATEoyB3Jcb8S7CAjKr8AlFWLFb4gdRiFDzLr+eB0lTY1It6HrpwTPnqbdMDxdXbTbtY+Sps09JQT+CftR7Spso9yZ888PhJWyr3F2mo8PVwvaz/Xt6T/ALRbX0xtd5WUI0MqfFxzaf1PZxwZSb7vu/ydpsdhDaL5Url9yeyeD4cA9O7bAaVSNDO/Okpzzu+qWWy5LI7oAJtdSdH1lEjIqkyrkIdywitBolO5RZvaqYAwNoy3PP1+2q/WMzL3L/Hr9tU+sZmmc75ikWnZcSAuQap8ozK5WYBslyFKZm5rvA0bJbM86Fm6wLdiXFMWa4XAaS6jQx4Fp6AWAkwuBQCAsgY0SNcTStEWQigqmAXAqMN1+4r9tU6bMU7Gm6f49ftqnTZkZ0i1Iq9yEDZNCrjuRceYaDbsZSdym7mctEQS2FyGFwNEyjJOw8wGlxqVjPNYG7F0NlJd476GKnyDvcaGqloMzuFyxWt7DMrlJlGsZItSRjfkKTKNM7717gzvvXuIAonc/uK/bVemzE23P7iv21XpszRnxQkx3GTJgF7CzEtkOQ0NHJGcpE5iXK3USwO4EZrvgPUmqKuh3M0UWRVFXRAFGqY7mVxpgWO5FwuBaZSZncaZRpflKizK5aYGlwuRcdwj/9k=\" alt=\"Black security fob reader to the left of the green emergency door-release button\"><figcaption>Security fob reader and emergency door release</figcaption></figure>\n  </div>\n  <audio id=\"paxton-voice\" preload=\"none\" src=\"data:audio/mpeg;base64,PAxtonNarrationPlaceholder\"></audio>\n  <div class=\"paxton-actions\">\n    <button id=\"paxton-play\" type=\"button\">Play narration</button>\n    <button id=\"paxton-continue\" type=\"button\">Continue to fire alarm and evacuation</button>\n  </div>\n</section>".replace("PAxtonNarrationPlaceholder", paxton_audio)
+    html = update_course_soundtrack(html)
+    paxton_audio = media_uri("security-fob.mp3", "audio/mpeg")
+    paxton_slide = "<section id=\"paxton-checkpoint\" class=\"warden-duty\" hidden aria-labelledby=\"paxton-title\">\n  <h2 id=\"paxton-title\" tabindex=\"-1\">Staff and contractors: use your security fob</h2>\n  <div class=\"paxton-layout\">\n    <ul>\n      <li>Use your security fob on the reader every time you enter or leave PDi House.</li>\n      <li>This helps Fire Wardens keep the muster list accurate.</li>\n      <li>The photo shows the black fob reader beside the green emergency door-release button.</li>\n    </ul>\n    <figure><img src=\"data:image/jpeg;base64,/9j//gAQTGF2YzYxLjE5LjEwMQD/2wBDAAgGBgcGBwgICAgICAkJCQoKCgkJCQkKCgoKCgoMDAwKCgoKCgoKDAwMDA0ODQ0NDA0ODg8PDxISEREVFRUZGR//xACVAAADAQADAQEAAAAAAAAAAAAAAQIDBwUGBAgBAQEBAQEAAAAAAAAAAAAAAAABAgMEEAACAQIEAQkECAUDBQEAAAAAAQIDEQUSIQQxYTOyQXNRBxMGsZGBIsGz0XEjFDI0Y/ChguGDJEKTYlJydFURAQEAAgIABgAHAQAAAAAAAAABAhEDMVFB8BIEE7GhkYFhMiEU/8AAEQgAsACyAwEiAAIRAAMRAP/aAAwDAQACEQMRAD8A9vuOfrdtU6bIRe45+t21TpsgysPlGhIZFMAGZtTYABg2YAOxF2ACwwbFhgAXcAxDuE2Ygv1DBsAIApgK4XBprYLEjO66fJuOfrdtU6bMjXcc/W7ap02ZmHOKQxIozQwAfAyCw7AhgJDAAAOoYP4ACGTYYBcL/AV7BcB6d4Nk3sFwGmO5Nx3DUqrgTcaYalXcLkgdtm4x3HP1u2qdNmZpuOfrdtU6bMzLnFJ2K4kFIzkqkMQzKGO/KSK4FAIAKuK4BdgAXEIB/FiuIAGFxXABjEhgMBDLO1irhcQGxnuOfrdtU6bM0abjn63bVOmyEEhMdwYr2M0aRZoo6HyzrKlCU5XywTk7au0Vd2R4NeNGD8Pye5td8bJ26nomT20ciyXIS2eGp+MPp2olmjuId91e3uid7gvq7CvUFRx2bm/lcldaO1syvyXFlnY7xajsSnc0irsgVgsa5WQ0RE2JZpYhhUMLjZN7FFAhXACgEMBgAGse1MBAbRO45+t21TpshFV3+PW7ar9ZIhMzSBkPUsi9jI6/E6zpbapa95RlHTlTR+Y6iyyku5te5n6ZxLWk9D82b6OTd7mPdXqr3TZrHofOcqeEcvxmv/o6NNnFZyX4S1Lb1R/7qy99FP6Bl0OaEzp/U3qZemtrRrfl1uJ1qrhGLnkStG7fBv2HZVq0aMHJ9Rxj683tTEKm11tGEqll8I9WljFc+bK4YW49uzfixW//ADaa/wBWQ4+Krf6sOXwqM45cGjtNphm0q4Xu93Wqyp16bSowbtCT0u9FKTVrpPRZtCaeH7/keo95Q8UNpLnNpUjyxlf2o7Ch4gYLW/XOdL/2V/sOPN/gVDY4DscSjVreduHBSpyy5FmzO60zcEdFBtq4a/6efHvX6OcafqfBq+kN5TbfBPMte7hxOw8xdWv3HCXpulKvjOzpRdnOo1dpOycWm7O/BPuOZoUY7eHlwd4wbS7+JXp+Ny3kxty73r8o+lSKTT7jBPU0TDu2QzNMsBgIEXHsMAYjoia/PVu2q/WSIRW4f41ftqv1kiEzNU2ZlszZgfDiHMy+5M/OONwyYpvo925q9Vv+bP0RjHnvZVvy7UauX5G1dXT7ro/PnqNTji+8z6TdRSlbhmlCMnb4s3gOqORPCmeXEYrvqT/rt5fYcdnvPC6plxWC/ie2jULl0OYcWrZKMlpql18pxh6q3GV7eyvfzOta8PbY5DxmV0/h9Bxp6s/Xs/vl7Uc3Ln/pf2/Eng288qE8i+dJ6pq11fjqfDWwvfQU7QvFpXUXxSafDk4nJ1qkcPToUqdatGjF06dSWSEpZVpKWtvvOgqb/EKGG77dbvBkq22rJU6NOpnjVpydnNSScrU+/LrxQTHhw15vJ58Rr0qdGpCp5dNfKslurkSZHkSgvmhNcrT+w9lVxfDNttsPr7vY7ij+di5NKlOSpWTvmaV3w0Vr2dz68S22yWHvc0IpqpBShJ3/AEtJrSSTXxQM/j4Wb/3cef8ARkIrF5TaT8va1JQf/jOUoxuvg3ocq0HeLT1f2HF3oiPnYlVfdThol31Hx9xydHSQZ4JqWfy0XE0izMuIeiNUyzNFJgadQIkL6lx7VTAhsLnRE1+frdtV+skSG55+uv41X6xkxM5VVEPVlisjCPg3sL0ai70zgT1rtKtPG91UVKpknklnyPK/w4p/Nw4q33n6FrQUouPerHQ7nBqks3zJp9TXEuN0Pz1udvGh5WWtTrZ6UKj8u/4cpcaU7pfNHrtdcp63w3llxWHaw/rCojkDcelqVf5am1oVNLO9ON3qdpgnpXY4RnrUqFOFapa7irWST0XwNXLcGmLy0+C9iOOPWOaC2Uu0fuaOR8WjeP8APceOxzCZYpRowjNQlR8y11+rzMvKrWy8vEw5803jZ67fFs/EV04wp1dimoxSzQqtPRcsXc7Sh4gYXUaU4VKTf930I8HuvT+JbVyfkOpFf8qbUvYdXOnUpP54Si+6SsXTEyyxc1bf1LhG5UP9zTTTuvMVrOz1TfDTQxx3f7Wrh0/KrUp6aKM4/QcS0HG8VKWSPXK17L7lxPvquhSgnTqSqNuz6lbv6nr3ampx7m/BPuy1q6et8P03iFV62yxXxy1GcnLijjbw5i57jcS0spK//S/yclJEsa4Y0twGhDMuxqViszZKRViyCkykRcaepZ2qmAmBtE7n9xX7ar02Zpl7l/7iv21TpszMZdjRATEoyB3Jcb8S7CAjKr8AlFWLFb4gdRiFDzLr+eB0lTY1It6HrpwTPnqbdMDxdXbTbtY+Sps09JQT+CftR7Spso9yZ888PhJWyr3F2mo8PVwvaz/Xt6T/ALRbX0xtd5WUI0MqfFxzaf1PZxwZSb7vu/ydpsdhDaL5Url9yeyeD4cA9O7bAaVSNDO/Okpzzu+qWWy5LI7oAJtdSdH1lEjIqkyrkIdywitBolO5RZvaqYAwNoy3PP1+2q/WMzL3L/Hr9tU+sZmmc75ikWnZcSAuQap8ozK5WYBslyFKZm5rvA0bJbM86Fm6wLdiXFMWa4XAaS6jQx4Fp6AWAkwuBQCAsgY0SNcTStEWQigqmAXAqMN1+4r9tU6bMU7Gm6f49ftqnTZkZ0i1Iq9yEDZNCrjuRceYaDbsZSdym7mctEQS2FyGFwNEyjJOw8wGlxqVjPNYG7F0NlJd476GKnyDvcaGqloMzuFyxWt7DMrlJlGsZItSRjfkKTKNM7717gzvvXuIAonc/uK/bVemzE23P7iv21XpszRnxQkx3GTJgF7CzEtkOQ0NHJGcpE5iXK3USwO4EZrvgPUmqKuh3M0UWRVFXRAFGqY7mVxpgWO5FwuBaZSZncaZRpflKizK5aYGlwuRcdwj/9k=\" alt=\"Black security fob reader to the left of the green emergency door-release button\"><figcaption>Security fob reader and emergency door release</figcaption></figure>\n  </div>\n  <audio id=\"paxton-voice\" preload=\"none\" src=\"PAxtonNarrationPlaceholder\"></audio>\n  <div class=\"paxton-actions\">\n    <button id=\"paxton-play\" type=\"button\">Play narration</button>\n    <button id=\"paxton-continue\" type=\"button\">Continue to fire alarm and evacuation</button>\n  </div>\n</section>".replace("PAxtonNarrationPlaceholder", paxton_audio)
     caption_script_start = '<script>\n(() => {\n  const video ='
     html = html.replace(caption_script_start, paxton_slide + "\n" + caption_script_start, 1)
     html = html.replace("  track.mode = 'hidden';", "  const checkpoint = document.getElementById('paxton-checkpoint');\n  const resume = document.getElementById('paxton-continue');\n  const narration = document.getElementById('paxton-voice');\n  const playNarration = document.getElementById('paxton-play');\n  const filmSubtitles = document.getElementById('film-subtitles');\n  const preventionEnd = 33;\n  let checkpointShown = false;\n\n  const startNarration = () => narration.play().catch(() => {});\n  narration.addEventListener('play', () => { playNarration.textContent = 'Pause narration'; });\n  narration.addEventListener('pause', () => { playNarration.textContent = 'Play narration'; });\n  narration.addEventListener('ended', () => { playNarration.textContent = 'Replay narration'; });\n  playNarration.addEventListener('click', () => {\n    if (narration.paused) startNarration();\n    else narration.pause();\n  });\n\n  video.addEventListener('timeupdate', () => {\n    if (checkpointShown || video.paused || video.currentTime < preventionEnd) return;\n    checkpointShown = true;\n    video.pause();\n    video.currentTime = preventionEnd;\n    video.hidden = true;\n    filmSubtitles.hidden = true;\n    checkpoint.hidden = false;\n    document.getElementById('paxton-title').focus();\n    startNarration();\n  });\n  resume.addEventListener('click', () => {\n    narration.pause();\n    checkpoint.hidden = true;\n    video.hidden = false;\n    filmSubtitles.hidden = false;\n    video.focus();\n    video.play().catch(() => {});\n  });\n" + "  track.mode = 'hidden';", 1)
