@@ -100,6 +100,9 @@ def warden_course_html():
         ("  const now=player.currentTime;", "  if(wardenSlide===0 && player.currentTime>=13.1 && player.currentTime<23.2){\n   player.currentTime=23.2;\n  }\n  const now=player.currentTime;"),
         ("a list of people recorded as being in the building when the alarm went off.", "a list of staff and contractors recorded as being in the building when the alarm went off."),
         ("Account for workers and signed-in visitors. Check discrepancies with the other wardens.", "Use Paxton for staff and contractors. Use the Sign In App visitor register to account for visitors who signed in on the reception tablet. Check discrepancies with the other wardens."),
+        ("[51.12, 50.72, \"In a drill, give the all-clear before anyone re-enters.\"]", "[51.17, 54.23, \"In a drill, give the all-clear before anyone re-enters.\"]"),
+        ("transcript.find(([start,end])=>start<=now&&now<end+.12)", "transcript.findLast(([start,end])=>start<=now&&now<end)"),
+        ("position:sticky;bottom:0;z-index:2;max-width:64ch", "max-width:64ch"),
     )
     for previous, revised in replacements:
         html = html.replace(previous, revised, 1)
@@ -119,6 +122,7 @@ def warden_course_html():
     html = html.replace("  track.mode = 'hidden';", "  const checkpoint = document.getElementById('paxton-checkpoint');\n  const resume = document.getElementById('paxton-continue');\n  const preventionEnd = 33;\n  let checkpointShown = false;\n  video.addEventListener('timeupdate', () => {\n    if (checkpointShown || video.paused || video.currentTime < preventionEnd) return;\n    checkpointShown = true;\n    video.pause();\n    if (video.currentTime < 36.4) video.currentTime = preventionEnd;\n    checkpoint.hidden = false;\n    resume.focus();\n    checkpoint.scrollIntoView({block: 'nearest'});\n  });\n  resume.addEventListener('click', () => {\n    checkpoint.hidden = true;\n    video.focus();\n    video.play().catch(() => {});\n  });\n  track.mode = 'hidden';", 1)
     html = html.replace("Array.from(track.activeCues || [], cue => cue.getCueAsHTML().textContent).join('\\n')",
                         "Array.from(track.activeCues || []).at(-1)?.getCueAsHTML().textContent || ''", 1)
+    html = html.replace("  resume.addEventListener('click', () => {", "  video.addEventListener('play', () => { checkpoint.hidden = true; });\n  resume.addEventListener('click', () => {", 1)
     return html
 
 
