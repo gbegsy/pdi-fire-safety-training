@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 from tempfile import TemporaryDirectory
 
@@ -90,14 +91,47 @@ def review_feedback():
                 st.error("Feedback export is temporarily unavailable.")
 
 
+def update_warden_narration(html):
+    audio_pattern = r"(?m)^( +player\.src=)(\[.*?\])(\[wardenSlide\];)$"
+    cue_pattern = r"(?m)^( +const transcript=)(\[.*?\])(\[wardenSlide\];)$"
+    audio = re.search(audio_pattern, html)
+    captions = re.search(cue_pattern, html)
+    if audio is None or captions is None:
+        raise ValueError("The Fire Warden audio or subtitle data could not be found.")
+
+    tracks = json.loads(audio[2])
+    cues = json.loads(captions[2])
+    for index, name in ((0, "ready"), (3, "roll")):
+        encoded = COURSE.with_name(f"warden-{name}-narration.b64").read_text(encoding="ascii").strip()
+        tracks[index] = f"data:audio/mpeg;base64,{encoded}"
+
+    def shift(rows, seconds):
+        return [[round(start + seconds, 3), round(end + seconds, 3), text]
+                for start, end, text in rows]
+
+    # Slide 1 replaces 13.10–23.20 with the 10.64-second Sulafat take.
+    cues[0] = cues[0][:3] + [
+        [13.1, 17.42, "Find the Fire Evacuation Plan on PDi SharePoint."],
+        [18.18, 23.43, "Search for PDi-HS-PRO-004."],
+    ] + shift(cues[0][4:], .54)
+
+    # Slide 4 inserts the 8.36-second Sulafat take after the Paxton email explanation.
+    cues[3][0][1] = 9.55
+    cues[3] = cues[3][:1] + [
+        [10.0, 12.86, "Use Paxton for staff and contractors."],
+        [13.2, 17.62, "Check the Sign In App visitor register for visitors who signed in at reception."],
+    ] + shift(cues[3][1:], 8.36)
+
+    html = re.sub(audio_pattern, lambda m: m[1] + json.dumps(tracks) + m[3], html, count=1)
+    return re.sub(cue_pattern, lambda m: m[1] + json.dumps(cues) + m[3], html, count=1)
+
+
 def warden_course_html():
     html = COURSE.read_text(encoding="utf-8")
     # Apply the review corrections to the embedded course at render time.
     replacements = (
         ("https://pdi.egnyte.com/app/index.do#storage/dashboard/", "https://pdiltdcom.sharepoint.com/_layouts/15/search.aspx?q=PDi-HS-PRO-004"),
         (">PDi Egnyte</a> · Search for PDi-HS-PRO-004.", ">Find the Fire Evacuation Plan on PDi SharePoint</a> (PDi-HS-PRO-004)."),
-        ("[13.52, 22.96, \"You can find the fire evacuation plan in PDi Egnyte. Search for PDi-HS-PRO-004.\"], ", ""),
-        ("  const now=player.currentTime;", "  if(wardenSlide===0 && player.currentTime>=13.1 && player.currentTime<23.2){\n   player.currentTime=23.2;\n  }\n  const now=player.currentTime;"),
         ("a list of people recorded as being in the building when the alarm went off.", "a list of staff and contractors recorded as being in the building when the alarm went off."),
         ("Account for workers and signed-in visitors. Check discrepancies with the other wardens.", "Use Paxton for staff and contractors. Use the Sign In App visitor register to account for visitors who signed in on the reception tablet. Check discrepancies with the other wardens."),
         ("[51.12, 50.72, \"In a drill, give the all-clear before anyone re-enters.\"]", "[51.17, 54.23, \"In a drill, give the all-clear before anyone re-enters.\"]"),
@@ -123,6 +157,7 @@ def warden_course_html():
     html = html.replace("Array.from(track.activeCues || [], cue => cue.getCueAsHTML().textContent).join('\\n')",
                         "Array.from(track.activeCues || []).at(-1)?.getCueAsHTML().textContent || ''", 1)
     html = html.replace("  resume.addEventListener('click', () => {", "  video.addEventListener('play', () => { checkpoint.hidden = true; });\n  resume.addEventListener('click', () => {", 1)
+    html = update_warden_narration(html)
     return html
 
 
