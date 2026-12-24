@@ -114,21 +114,17 @@ def warden_course_html():
   font-size: clamp(1rem, 2vw, 1.25rem); line-height: 1.4;
   white-space: pre-line; overflow-wrap: anywhere; text-align: center; border-radius: .25rem; }
 </style>""", 1)
+    # Pause after prevention, before the fire alarm instructions begin.
+    html = html.replace('<script>\n(() => {\n  const video =', "<section id=\"paxton-checkpoint\" class=\"warden-duty\" hidden aria-labelledby=\"paxton-title\">\n  <h2 id=\"paxton-title\">Staff and contractors: sign in and out</h2>\n  <p>Use your fob on the Paxton reader when you enter and leave PDi House. This helps Fire Wardens keep the muster list accurate.</p>\n  <p>The evacuation slide shows the black Paxton reader beside the green emergency door-release button.</p>\n  <button id=\"paxton-continue\" type=\"button\">Continue to fire alarm and evacuation</button>\n</section>\n<script>\n(() => {\n  const video =", 1)
+    html = html.replace("  track.mode = 'hidden';", "  const checkpoint = document.getElementById('paxton-checkpoint');\n  const resume = document.getElementById('paxton-continue');\n  const preventionEnd = 33;\n  let checkpointShown = false;\n  video.addEventListener('timeupdate', () => {\n    if (checkpointShown || video.paused || video.currentTime < preventionEnd) return;\n    checkpointShown = true;\n    video.pause();\n    if (video.currentTime < 36.4) video.currentTime = preventionEnd;\n    checkpoint.hidden = false;\n    resume.focus();\n    checkpoint.scrollIntoView({block: 'nearest'});\n  });\n  resume.addEventListener('click', () => {\n    checkpoint.hidden = true;\n    video.focus();\n    video.play().catch(() => {});\n  });\n  track.mode = 'hidden';", 1)
+    html = html.replace("Array.from(track.activeCues || [], cue => cue.getCueAsHTML().textContent).join('\\n')",
+                        "Array.from(track.activeCues || []).at(-1)?.getCueAsHTML().textContent || ''", 1)
     return html
 
 
 st.set_page_config(page_title="PDi Fire Safety Training Awareness", layout="wide")
 
-review_feedback()
-
 if COURSE.is_file():
-    st.info(
-        "**Help keep the Paxton muster list accurate.** "
-        "Staff and contractors should sign in and out using Paxton. "
-        "The black Paxton fob reader is shown beside the green emergency door-release button "
-        "on the evacuation slide, about 56 seconds into the video. "
-        "If the fire alarm sounds, leave immediately and report to the muster point."
-    )
     with st.expander("Visiting PDi House", expanded=True):
         st.markdown(
             "1. **Sign in** using Sign In App on the reception tablet when you arrive and complete the visitor induction.\n"
@@ -150,3 +146,6 @@ if COURSE.is_file():
         st.iframe(updated_course, tab_index=0, alt="PDi House fire safety course")
 else:
     st.error("The training file is missing. Place course.html next to app.py.")
+
+
+review_feedback()
